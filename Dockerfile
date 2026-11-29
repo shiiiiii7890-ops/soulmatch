@@ -41,4 +41,4 @@ ENV PYTHONUNBUFFERED=1
 
 EXPOSE 8080
 
-CMD ["/app/start.sh"]
+CMD ["sh", "/app/start.sh"]
