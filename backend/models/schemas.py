@@ -213,6 +213,19 @@ class OkOut(BaseModel):
     message: str = ""
 
 
+class RoutingCfg(BaseModel):
+    enabled: bool = True
+    genders: list[Gender] = Field(default_factory=list, max_length=4)
+
+
+class ShiftIn(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=500)
+
+
+class ShiftOut(BaseModel):
+    moved: int
+
+
 class EndRoundIn(BaseModel):
     confirm: Literal["DELETE"]
 
