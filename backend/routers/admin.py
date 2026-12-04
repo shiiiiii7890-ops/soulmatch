@@ -257,7 +257,8 @@ async def upload_qr(file: UploadFile = File(...)):
 async def end_round(body: EndRoundIn):
     """Closes the form and permanently deletes every entry, photo, payment screenshot and match."""
     entries = await db.applications.delete_many({})
-    files = await db.files.delete_many({"kind": {"$in": ["photo", "payment"]}})
+    other = [d["id"] async for d in db.applications2.find({}, {"_id": 0, "id": 1})]  # files of entries held elsewhere stay put
+    files = await db.files.delete_many({"kind": {"$in": ["photo", "payment"]}, "owner": {"$nin": other}})
     await db.match_assignments.delete_many({})
     await db.settings.update_one({"id": "global"}, {"$set": {"form_open": False}}, upsert=True)
     return EndRoundOut(deleted_entries=entries.deleted_count, deleted_files=files.deleted_count)

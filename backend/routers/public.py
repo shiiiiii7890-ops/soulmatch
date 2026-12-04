@@ -4,6 +4,7 @@ from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 
 from lib.db import db
+from lib.desk import target_collection
 from lib.ratelimit import rate_limit
 from lib.service import check_answers, get_questions, get_settings, new_app_code, new_id, now_iso, store_image
 from models.schemas import ApplicationCreated, ApplicationIn, PublicForm, UploadOut
@@ -38,12 +39,10 @@ async def create_application(body: ApplicationIn):
     if not (await get_settings())["form_open"]:
         raise HTTPException(status_code=400, detail="Forms are closed")
     check_answers(body, await get_questions())
-    dup = await db.applications.find_one({"$or": [{"email": body.email}, {"mobile": body.mobile}]}, {"_id": 0, "id": 1})
-    if dup:
-        raise HTTPException(status_code=409, detail="You've already submitted the form with this email or mobile number.")
+    # The same email / mobile number may submit more than once (no duplicate check on purpose).
     free_entry = body.gender == "Female"  # registration is free for women: no payment proof, auto-verified
     utr = "" if free_entry else (body.utr or "").upper()
-    if utr and await db.applications.find_one({"payment.utr": utr}, {"_id": 0, "id": 1}):
+    if utr and (await db.applications.find_one({"payment.utr": utr}, {"_id": 0, "id": 1}) or await db.applications2.find_one({"payment.utr": utr}, {"_id": 0, "id": 1})):
         raise HTTPException(status_code=409, detail="This UTR / transaction reference has already been used")
     photo = await db.files.find_one({"id": body.photo_id, "kind": "photo", "claimed": False}, {"_id": 0, "id": 1})
     if not photo:
@@ -62,6 +61,6 @@ async def create_application(body: ApplicationIn):
     )
     doc = body.model_dump(exclude={"utr", "screenshot_id"})
     doc.update({"id": new_id(), "app_code": new_app_code(), "created_at": now, "email_state": None, "payment": payment})
-    await db.applications.insert_one(doc)
+    await db[await target_collection(body.gender)].insert_one(doc)
     await db.files.update_many({"id": {"$in": [x for x in (body.photo_id, shot_id) if x]}}, {"$set": {"claimed": True, "owner": doc["id"]}})
     return ApplicationCreated(app_code=doc["app_code"], free_entry=free_entry)
