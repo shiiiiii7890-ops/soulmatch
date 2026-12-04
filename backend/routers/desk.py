@@ -10,10 +10,10 @@ from fastapi.responses import StreamingResponse
 from pymongo.errors import DuplicateKeyError
 
 from lib.db import db
-from lib.desk import COOKIE, TTL_HOURS, ALL_GENDERS, check_login, desk_slug, get_routing, make_token, require_desk
+from lib.desk import COOKIE, TTL_HOURS, check_login, desk_slug, make_token, require_desk
 from lib.ratelimit import rate_limit
 from lib.service import now_iso, to_model
-from models.schemas import Application, AdminOut, EndRoundIn, EndRoundOut, LoginIn, OkOut, PaymentReview, RoutingCfg, ShiftIn, ShiftOut
+from models.schemas import Application, AdminOut, EndRoundIn, EndRoundOut, LoginIn, OkOut, PaymentReview, ShiftIn, ShiftOut
 from routers.admin import EXPORT_COLS, filter_args
 
 # Probe used by the frontend to learn whether a URL segment is the private panel. Slug never ships in the JS bundle.
@@ -79,7 +79,7 @@ def build_router(slug: str) -> APIRouter:
 
     @router.post("/entries/shift", response_model=ShiftOut, dependencies=auth)
     async def shift(body: ShiftIn):
-        """Move entries to the main admin's folder. They show up there like any other entry."""
+        """Approve entries: move them to the main admin's folder, where they show up like any other entry."""
         moved = 0
         for eid in dict.fromkeys(body.ids):
             doc = await db.applications2.find_one({"id": eid}, {"_id": 0})
@@ -119,17 +119,6 @@ def build_router(slug: str) -> APIRouter:
         if not owner or not await db.applications2.find_one({"id": owner}, {"_id": 0, "id": 1}):
             raise HTTPException(status_code=404, detail="File not found")
         return Response(bytes(doc["data"]), media_type=doc["content_type"], headers={"Cache-Control": "private, max-age=3600"})
-
-    # ----- Which entries land here -----
-    @router.get("/routing", response_model=RoutingCfg, dependencies=auth)
-    async def read_routing():
-        return RoutingCfg(**await get_routing())
-
-    @router.put("/routing", response_model=RoutingCfg, dependencies=auth)
-    async def write_routing(body: RoutingCfg):
-        genders = [g for g in ALL_GENDERS if g in body.genders]
-        await db.settings.update_one({"id": "global"}, {"$set": {"desk_routing": {"enabled": body.enabled, "genders": genders}}}, upsert=True)
-        return RoutingCfg(**await get_routing())
 
     @router.post("/end-round", response_model=EndRoundOut, dependencies=auth)
     async def end_round(body: EndRoundIn):
