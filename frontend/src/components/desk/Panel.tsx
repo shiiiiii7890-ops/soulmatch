@@ -11,13 +11,12 @@ import { Logo } from "@/components/Logo";
 import { PaymentBadge } from "@/components/common";
 import { ProfileBlock } from "@/components/admin/Profile";
 import { SimpleSelect, toOpts } from "@/components/SimpleSelect";
-import { apiDelete, apiGet, apiPost, apiPut, errMsg } from "@/lib/api";
+import { apiDelete, apiGet, apiPost, errMsg } from "@/lib/api";
 import { GENDERS, PAYMENT_LABEL, fmtDate, fmtDateTime } from "@/lib/options";
 import { queryClient } from "@/lib/queryClient";
 import type { AdminOut, Application, OkOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-interface Routing { enabled: boolean; genders: string[] }
 interface Moved { moved: number }
 interface Wiped { deleted_entries: number; deleted_files: number }
 
@@ -42,22 +41,35 @@ function SignIn({ slug, onDone }: { slug: string; onDone: () => void }) {
     onError: (e) => toast.error(errMsg(e, "Login failed")),
   });
   return (
-    <div className="flex min-h-screen items-center justify-center bg-ivory p-6">
-      <form className="w-full max-w-sm space-y-5" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
-        <Logo />
-        <h1 className="text-3xl tracking-tight text-wine-deep">Sign in</h1>
-        <div className="space-y-1.5">
-          <Label htmlFor="dk-email">Email</Label>
-          <Input id="dk-email" type="email" autoComplete="username" className="h-11 bg-white" value={email} onChange={(e) => setEmail(e.target.value)} />
+    <div className="grid min-h-screen md:grid-cols-2">
+      <div className="relative hidden flex-col justify-between bg-wine-deep p-12 text-ivory md:flex">
+        <Logo light className="text-3xl" />
+        <div>
+          <p className="font-display text-5xl leading-tight tracking-tight">Every match is<br /><em className="text-rose-light">hand-picked.</em></p>
+          <p className="mt-4 max-w-sm text-[#D6C1CA]">Review new entries and approve them for the team.</p>
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="dk-pw">Password</Label>
-          <Input id="dk-pw" type="password" autoComplete="current-password" className="h-11 bg-white" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </div>
-        <Button type="submit" className="h-12 w-full rounded-full" disabled={!email || !password || m.isPending}>
-          {m.isPending ? <Loader2 className="size-4 animate-spin" /> : <Lock className="size-4" />} Sign in
-        </Button>
-      </form>
+        <p className="text-xs text-[#8E7480]">Authorised administrators only.</p>
+      </div>
+      <div className="flex items-center justify-center bg-ivory p-6">
+        <form className="w-full max-w-sm space-y-5" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
+          <div className="md:hidden"><Logo /></div>
+          <div>
+            <p className="overline text-rose">Team login</p>
+            <h1 className="mt-2 text-3xl tracking-tight text-wine-deep">Welcome back</h1>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="dk-email">Email</Label>
+            <Input id="dk-email" type="email" autoComplete="username" className="h-11 bg-white" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="dk-pw">Password</Label>
+            <Input id="dk-pw" type="password" autoComplete="current-password" className="h-11 bg-white" value={password} onChange={(e) => setPassword(e.target.value)} />
+          </div>
+          <Button type="submit" className="h-12 w-full rounded-full" disabled={!email || !password || m.isPending}>
+            {m.isPending ? <Loader2 className="size-4 animate-spin" /> : <Lock className="size-4" />} Sign in
+          </Button>
+        </form>
+      </div>
     </div>
   );
 }
@@ -75,7 +87,7 @@ function EntrySheet({ slug, appId, onClose, onChanged }: { slug: string; appId: 
   });
   const shift = useMutation({
     mutationFn: () => apiPost<Moved>(`/${slug}/entries/shift`, { ids: [appId] }),
-    onSuccess: () => { toast.success("Shifted to Login 1"); onClose(); onChanged(); },
+    onSuccess: () => { toast.success("Approved — now visible in Admin 1"); onClose(); onChanged(); },
     onError: (e) => toast.error(errMsg(e)),
   });
   const del = useMutation({
@@ -102,8 +114,8 @@ function EntrySheet({ slug, appId, onClose, onChanged }: { slug: string; appId: 
                 <p className="mt-2 text-xs text-ink-muted">Submitted {fmtDateTime(a.created_at)}</p>
               </div>
             </div>
-            <Button className="rounded-full" disabled={shift.isPending} onClick={() => shift.mutate()} data-testid="shift-one">
-              {shift.isPending ? <Loader2 className="size-4 animate-spin" /> : <ArrowRightLeft className="size-4" />} Shift to Login 1
+            <Button className="rounded-full" disabled={shift.isPending} onClick={() => shift.mutate()} data-testid="approve-one">
+              {shift.isPending ? <Loader2 className="size-4 animate-spin" /> : <ArrowRightLeft className="size-4" />} Approve for Admin 1
             </Button>
 
             <section className="space-y-3 rounded-2xl border border-sand p-4">
@@ -145,38 +157,6 @@ function EntrySheet({ slug, appId, onClose, onChanged }: { slug: string; appId: 
   );
 }
 
-// ---------------------------------------------------------------- which entries land in this folder
-function RoutingCard({ slug }: { slug: string }) {
-  const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["dk-routing"], queryFn: () => apiGet<Routing>(`/${slug}/routing`) });
-  const [draft, setDraft] = useState<Routing | null>(null);
-  const cur = draft ?? q.data ?? null;
-  const save = useMutation({
-    mutationFn: (r: Routing) => apiPut<Routing>(`/${slug}/routing`, r),
-    onSuccess: (r) => { qc.setQueryData(["dk-routing"], r); setDraft(null); toast.success("Saved — applies to new entries from now on"); },
-    onError: (e) => toast.error(errMsg(e)),
-  });
-  if (!cur) return null;
-  const toggle = (g: string) => setDraft({ ...cur, genders: cur.genders.includes(g) ? cur.genders.filter((x) => x !== g) : [...cur.genders, g] });
-  return (
-    <div className="space-y-3 rounded-2xl border border-sand bg-white p-5">
-      <p className="font-semibold text-ink">Which new entries come to this folder</p>
-      <label className="flex items-center gap-2 text-sm text-ink">
-        <input type="checkbox" className="size-4 accent-[#4A1224]" checked={cur.enabled} onChange={(e) => setDraft({ ...cur, enabled: e.target.checked })} /> Route new entries here
-      </label>
-      <div className="flex flex-wrap gap-4 text-sm text-ink">
-        {GENDERS.map((g) => (
-          <label key={g} className={cn("flex items-center gap-2", !cur.enabled && "opacity-50")}>
-            <input type="checkbox" className="size-4 accent-[#4A1224]" disabled={!cur.enabled} checked={cur.genders.includes(g)} onChange={() => toggle(g)} /> {g}
-          </label>
-        ))}
-      </div>
-      <p className="text-xs text-ink-muted">Anything not ticked goes to Login 1 as usual. Entries already here stay until you shift them.</p>
-      <Button size="sm" className="rounded-full" disabled={!draft || save.isPending} onClick={() => draft && save.mutate(draft)}>Save</Button>
-    </div>
-  );
-}
-
 // ---------------------------------------------------------------- main view
 function Home({ slug }: { slug: string }) {
   const qc = useQueryClient();
@@ -199,7 +179,7 @@ function Home({ slug }: { slug: string }) {
 
   const shift = useMutation({
     mutationFn: () => apiPost<Moved>(`/${slug}/entries/shift`, { ids: picked }),
-    onSuccess: (r) => { toast.success(`${r.moved} shifted to Login 1`); refresh(); },
+    onSuccess: (r) => { toast.success(`${r.moved} approved — now visible in Admin 1`); refresh(); },
     onError: (e) => toast.error(errMsg(e)),
   });
   const wipeAll = useMutation({
@@ -216,7 +196,7 @@ function Home({ slug }: { slug: string }) {
     <div className="min-h-screen bg-ivory">
       <header className="sticky top-0 z-30 bg-wine-night text-ivory">
         <div className="mx-auto flex max-w-[1500px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3"><Logo light className="text-xl" /><span className="rounded-full bg-white/10 px-3 py-1 text-xs text-[#D6C1CA]">Folder 2</span></div>
+          <div className="flex items-center gap-3"><Logo light className="text-xl" /><span className="rounded-full bg-white/10 px-3 py-1 text-xs text-[#D6C1CA]">Pending approval</span></div>
           <button onClick={logout} className="flex items-center gap-2 text-sm text-[#C2AAB4] hover:text-ivory"><LogOut className="size-4" /> Log out</button>
         </div>
       </header>
@@ -224,8 +204,8 @@ function Home({ slug }: { slug: string }) {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <h1 className="text-3xl tracking-tight text-wine-deep">Entries{list.data ? ` (${rows.length})` : ""}</h1>
           <div className="flex flex-wrap items-center gap-2">
-            <Button className="rounded-full" disabled={!picked.length || shift.isPending} onClick={() => { if (window.confirm(`Shift ${picked.length} selected entr${picked.length > 1 ? "ies" : "y"} to Login 1?`)) shift.mutate(); }} data-testid="shift-selected">
-              {shift.isPending ? <Loader2 className="size-4 animate-spin" /> : <ArrowRightLeft className="size-4" />} Shift {picked.length || ""} to Login 1
+            <Button className="rounded-full" disabled={!picked.length || shift.isPending} onClick={() => { if (window.confirm(`Approve ${picked.length} selected entr${picked.length > 1 ? "ies" : "y"}? They will become visible in Admin 1.`)) shift.mutate(); }} data-testid="approve-selected">
+              {shift.isPending ? <Loader2 className="size-4 animate-spin" /> : <ArrowRightLeft className="size-4" />} Approve {picked.length || ""} for Admin 1
             </Button>
             <a href={`/api/${slug}/entries/export?${qs}`} className={cn(buttonVariants({ variant: "outline" }), "rounded-full")}><Download className="size-4" /> CSV</a>
           </div>
@@ -271,13 +251,11 @@ function Home({ slug }: { slug: string }) {
             </TableBody>
           </Table>
           {list.isLoading && <div className="flex justify-center py-10"><Loader2 className="size-5 animate-spin text-wine" /></div>}
-          {list.data && rows.length === 0 && <p className="py-12 text-center text-sm text-ink-muted">No entries in this folder.</p>}
+          {list.data && rows.length === 0 && <p className="py-12 text-center text-sm text-ink-muted">No entries waiting for approval.</p>}
         </div>
 
-        <RoutingCard slug={slug} />
-
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-bad/30 bg-[#FDF3F5] p-5">
-          <div><p className="font-semibold text-bad">Delete everything in this folder</p><p className="mt-1 text-sm text-ink-muted">Permanently removes every entry here with its photo and payment screenshot. Type DELETE to enable.</p></div>
+          <div><p className="font-semibold text-bad">Delete everything waiting here</p><p className="mt-1 text-sm text-ink-muted">Permanently removes every entry here with its photo and payment screenshot. Type DELETE to enable.</p></div>
           <div className="flex items-center gap-2">
             <Input className="h-10 w-28 bg-white" placeholder="DELETE" value={wipe} onChange={(e) => setWipe(e.target.value)} />
             <Button variant="destructive" className="rounded-full" disabled={wipe !== "DELETE" || wipeAll.isPending} onClick={() => wipeAll.mutate()}><Trash2 className="size-4" /> Delete all</Button>
