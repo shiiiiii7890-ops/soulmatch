@@ -27,6 +27,11 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("created_at", DESCENDING)], name="created_desc"),
         IndexModel([("payment.utr", ASCENDING)], name="utr"),
     ],
+    "applications2": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("app_code", ASCENDING)], name="app_code", unique=True),
+        IndexModel([("created_at", DESCENDING)], name="created_desc"),
+    ],
     "match_assignments": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("applicant_id", ASCENDING), ("match_id", ASCENDING)], name="pair", unique=True),
