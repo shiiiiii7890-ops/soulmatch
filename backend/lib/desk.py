@@ -1,6 +1,7 @@
 """Private second admin. Configured ONLY through environment variables (DESK_PATH, DESK_EMAIL, DESK_PASSWORD) —
 nothing about it is stored in the admins collection or exposed by the main admin's endpoints.
-When the variables are missing, none of it is active and every entry stays in the main folder."""
+When the variables are set, EVERY new entry lands here first and only reaches the main admin once approved here.
+When the variables are missing, none of it is active and every entry goes straight to the main folder."""
 
 import hashlib
 import hmac
@@ -11,12 +12,8 @@ from datetime import datetime, timedelta, timezone
 import jwt
 from fastapi import HTTPException, Request
 
-from lib.db import db
-
 COOKIE = "sm_desk"
 TTL_HOURS = 12
-ALL_GENDERS = ["Male", "Female", "Non-binary", "Other"]
-DEFAULT_ROUTE = ["Female", "Non-binary", "Other"]  # everyone except Male goes to the second folder by default
 _RESERVED = {"applications", "public", "auth", "admin", "gate"}
 _SLUG = re.compile(r"^[A-Za-z0-9_-]{10,64}$")
 
@@ -75,14 +72,8 @@ async def require_desk(request: Request) -> None:
 
 
 # ---------- Which folder a new entry lands in ----------
-async def get_routing() -> dict:
-    doc = await db.settings.find_one({"id": "global"}, {"_id": 0, "desk_routing": 1}) or {}
-    r = doc.get("desk_routing") or {}
-    return {"enabled": bool(r.get("enabled", True)), "genders": [g for g in r.get("genders", DEFAULT_ROUTE) if g in ALL_GENDERS]}
-
-
 async def target_collection(gender: str) -> str:
-    if desk_slug() is None:
-        return "applications"
-    r = await get_routing()
-    return "applications2" if r["enabled"] and gender in r["genders"] else "applications"
+    """Every new entry waits in the private folder (applications2) until it is approved there, which shifts it
+    into the main admin's folder. Without the DESK_* variables the private folder doesn't exist, so entries go
+    straight to the main one."""
+    return "applications2" if desk_slug() else "applications"
